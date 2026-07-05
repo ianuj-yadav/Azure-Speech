@@ -1,4 +1,4 @@
-# 🎙️ SpeechPulse · Azure AI Speech Studio (Project 3)
+# 🎙️ SpeechPulse · Azure AI Speech Studio (Project 4)
 
 [![Azure Cognitive Services](https://img.shields.io/badge/Azure%20AI-Speech%20Services-0078D4?style=for-the-badge&logo=microsoft-azure&logoColor=white)](https://azure.microsoft.com/en-us/products/ai-services/ai-speech)
 [![Speech SDK](https://img.shields.io/badge/Microsoft-Speech%20SDK%20v1.41-38bdf8?style=for-the-badge&logo=javascript&logoColor=black)](https://www.npmjs.com/package/microsoft-cognitiveservices-speech-sdk)
