@@ -7,6 +7,7 @@
 // Global Application State
 let state = {
     apiMode: 'proxy', // 'proxy' (localhost:3000), 'direct' (browser REST), or 'demo'
+    apiBaseUrl: '',
     sttMode: 'continuous', // 'continuous' or 'once'
     recognizer: null,
     synthesizer: null,
@@ -53,36 +54,45 @@ async function detectBackendProxy() {
     const statusPill = document.getElementById('statusPill');
     const pillText = document.getElementById('pillText');
     
-    try {
-        const res = await fetch('http://localhost:3000/api/status');
-        if (res.ok) {
-            const data = await res.json();
-            console.log("[Backend Proxy] Connected to local server:", data);
-            
-            // Try fetching credentials from backend proxy (.env)
-            const credRes = await fetch('http://localhost:3000/api/credentials');
-            if (credRes.ok) {
-                const credData = await credRes.json();
-                if (credData.success && credData.key) {
-                    state.credentials.key = credData.key;
-                    state.credentials.region = credData.region || "centralindia";
-                    
-                    document.getElementById('azureRegionInput').value = state.credentials.region;
-                    document.getElementById('azureKeyInput').value = state.credentials.key;
-                    console.log("[Security] Credentials loaded seamlessly from server .env");
+    // First try relative path /api/status (works when hosted on Express / Render / Production),
+    // then fallback to http://localhost:3000/api/status (works when opened via file:// or dev server)
+    const baseUrlsToTry = ['', 'http://localhost:3000'];
+    
+    for (const baseUrl of baseUrlsToTry) {
+        try {
+            const res = await fetch(`${baseUrl}/api/status`);
+            if (res.ok) {
+                const data = await res.json();
+                console.log("[Backend Proxy] Connected to server:", data);
+                state.apiBaseUrl = baseUrl;
+                
+                // Try fetching credentials from backend proxy (.env)
+                const credRes = await fetch(`${baseUrl}/api/credentials`);
+                if (credRes.ok) {
+                    const credData = await credRes.json();
+                    if (credData.success && credData.key) {
+                        state.credentials.key = credData.key;
+                        state.credentials.region = credData.region || "centralindia";
+                        
+                        document.getElementById('azureRegionInput').value = state.credentials.region;
+                        document.getElementById('azureKeyInput').value = state.credentials.key;
+                        console.log("[Security] Credentials loaded seamlessly from server .env");
+                    }
                 }
+                
+                state.apiMode = 'proxy';
+                document.getElementById('modeProxy').checked = true;
+                pillText.textContent = `SECURE BACKEND PROXY · REGION: ${state.credentials.region.toUpperCase()}`;
+                statusPill.style.borderColor = "var(--emerald)";
+                statusPill.style.color = "var(--emerald)";
+                return;
             }
-            
-            state.apiMode = 'proxy';
-            document.getElementById('modeProxy').checked = true;
-            pillText.textContent = `SECURE BACKEND PROXY · REGION: ${state.credentials.region.toUpperCase()}`;
-            statusPill.style.borderColor = "var(--emerald)";
-            statusPill.style.color = "var(--emerald)";
-            return;
+        } catch (err) {
+            // Try next baseUrl
         }
-    } catch (err) {
-        console.warn("[Backend Proxy] Local server not running on port 3000. Switching to Direct REST/SDK mode.");
     }
+    
+    console.warn("[Backend Proxy] Local server not running on port 3000 or same origin. Switching to Direct REST/SDK mode.");
     
     // Fallback if local server is offline
     state.apiMode = 'direct';
@@ -245,9 +255,36 @@ async function startSpeechRecognition() {
     }
     const SDK = window.SpeechSDK || SpeechSDK;
 
+// Helper: Ensure credentials are loaded from backend proxy if not present
+async function ensureCredentials() {
+    let key = state.credentials.key || document.getElementById('azureKeyInput').value.trim();
+    let region = state.credentials.region || document.getElementById('azureRegionInput').value.trim() || "centralindia";
+
+    if (!key) {
+        const baseUrlsToTry = [state.apiBaseUrl || '', 'http://localhost:3000'];
+        for (const baseUrl of baseUrlsToTry) {
+            try {
+                const credRes = await fetch(`${baseUrl}/api/credentials`);
+                if (credRes.ok) {
+                    const credData = await credRes.json();
+                    if (credData.success && credData.key) {
+                        key = credData.key;
+                        region = credData.region || "centralindia";
+                        state.credentials.key = key;
+                        state.credentials.region = region;
+                        document.getElementById('azureRegionInput').value = region;
+                        document.getElementById('azureKeyInput').value = key;
+                        break;
+                    }
+                }
+            } catch (err) {}
+        }
+    }
+    return { key, region };
+}
+
     // Verify credentials
-    const key = state.credentials.key || document.getElementById('azureKeyInput').value.trim();
-    const region = state.credentials.region || document.getElementById('azureRegionInput').value.trim() || "centralindia";
+    const { key, region } = await ensureCredentials();
     if (!key) {
         alert("❌ Missing Azure Subscription Key. Please open 'API & Proxy Configuration' and enter your Speech Service key.");
         return;
@@ -484,8 +521,7 @@ async function startSpeechSynthesis() {
         return;
     }
 
-    const key = state.credentials.key || document.getElementById('azureKeyInput').value.trim();
-    const region = state.credentials.region || document.getElementById('azureRegionInput').value.trim() || "centralindia";
+    const { key, region } = await ensureCredentials();
     if (!key) {
         alert("❌ Missing Azure Subscription Key for Speech Synthesis.");
         return;
@@ -726,7 +762,8 @@ async function downloadSynthesizedMp3() {
     btn.disabled = true;
     
     try {
-        const res = await fetch('http://localhost:3000/api/synthesize', {
+        const baseUrl = state.apiBaseUrl || '';
+        const res = await fetch(`${baseUrl}/api/synthesize`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text, voice, rate, pitch })

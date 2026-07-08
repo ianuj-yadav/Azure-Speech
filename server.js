@@ -39,12 +39,14 @@ app.get('/sdk/speech-sdk.js', (req, res) => {
 
 // ── Health & Config Status Endpoint ──────────────────────────────────────────
 app.get('/api/status', (req, res) => {
+    const key = process.env.AZURE_SPEECH_KEY || AZURE_SPEECH_KEY;
+    const region = process.env.AZURE_SPEECH_REGION || AZURE_SPEECH_REGION || 'centralindia';
     res.json({
         status: 'online',
         service: 'Azure AI Speech Intelligence',
         mode: 'secure-backend-proxy',
-        region: AZURE_SPEECH_REGION,
-        hasKey: Boolean(AZURE_SPEECH_KEY && AZURE_SPEECH_KEY.length > 10),
+        region: region,
+        hasKey: Boolean(key && key.length > 10),
         sdkSupported: true,
         timestamp: new Date().toISOString()
     });
@@ -54,7 +56,9 @@ app.get('/api/status', (req, res) => {
 // In Secure Backend Proxy Mode, the local frontend retrieves the configured
 // credentials so the user doesn't need to manually type keys in the browser!
 app.get('/api/credentials', (req, res) => {
-    if (!AZURE_SPEECH_KEY) {
+    const key = process.env.AZURE_SPEECH_KEY || AZURE_SPEECH_KEY;
+    const region = process.env.AZURE_SPEECH_REGION || AZURE_SPEECH_REGION || 'centralindia';
+    if (!key) {
         return res.status(500).json({
             success: false,
             error: "Azure Speech Key is missing on the server. Please check your .env file."
@@ -63,15 +67,17 @@ app.get('/api/credentials', (req, res) => {
 
     res.json({
         success: true,
-        region: AZURE_SPEECH_REGION,
-        key: AZURE_SPEECH_KEY
+        region: region,
+        key: key
     });
 });
 
 // ── Server-Side Neural TTS Synthesis Proxy (Optional/Fallback Endpoint) ──────
 // Demonstrates server-side audio generation via Azure Cognitive Services REST/SDK
 app.post('/api/synthesize', async (req, res) => {
-    if (!AZURE_SPEECH_KEY) {
+    const key = process.env.AZURE_SPEECH_KEY || AZURE_SPEECH_KEY;
+    const region = process.env.AZURE_SPEECH_REGION || AZURE_SPEECH_REGION || 'centralindia';
+    if (!key) {
         return res.status(500).json({ error: "Azure API Key is missing on server." });
     }
 
@@ -93,13 +99,13 @@ app.post('/api/synthesize', async (req, res) => {
         </speak>`;
 
         // Construct REST endpoint for Speech Synthesis
-        const ttsUrl = `https://${AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`;
+        const ttsUrl = `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`;
 
         const fetchFn = typeof fetch === 'function' ? fetch : (...args) => import('node-fetch').then(({default: f}) => f(...args));
         const azureResponse = await fetchFn(ttsUrl, {
             method: 'POST',
             headers: {
-                'Ocp-Apim-Subscription-Key': AZURE_SPEECH_KEY,
+                'Ocp-Apim-Subscription-Key': key,
                 'Content-Type': 'application/ssml+xml',
                 'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
                 'User-Agent': 'SpeechPulse-NodeProxy'
